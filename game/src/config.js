@@ -49,7 +49,7 @@ export const RIVAL = {
   cornerCare: 0.94,
   spread: 0.045,
   /** Lateral grip in px/s²: a corner of radius r is taken at about sqrt(lateralGrip * r). */
-  lateralGrip: 118,
+  lateralGrip: 110,
 };
 
 /** Race rules. */

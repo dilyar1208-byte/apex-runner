@@ -60,7 +60,8 @@ export function createEffects() {
         const py = lastY - Math.sin(car.angle) * 13 + Math.cos(car.angle) * side;
         if (Math.hypot(wx - px, wy - py) > 3) pushSkid(px, py, wx, wy);
       }
-      if (Math.random() < Math.min(0.9, car.slip / 150)) {
+      // Smoke from the driven wheels, heavier the harder the car is sliding.
+      if (Math.random() < Math.min(0.95, car.slip / 105)) {
         pushSmoke(car.x - Math.cos(car.angle) * 18, car.y - Math.sin(car.angle) * 18, false, car.speed);
       }
     }

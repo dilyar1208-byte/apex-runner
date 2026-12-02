@@ -51,7 +51,11 @@ export function driveRival(driver, car, track, line, rivals, time, dt) {
   // the lateral grip a_lat is a property of the car; sharper corners therefore mean slower.
   const radius = 1 / Math.max(1e-5, Math.abs(curvature));
   const cornerSpeed = Math.sqrt(RIVAL.lateralGrip * radius);
-  const safe = Math.max(190, Math.min(RIVAL.maxSpeed * driver.pace, cornerSpeed * driver.braking));
+  // A driver is not a machine: a slow drift in how hard it commits, so it runs wide sometimes and
+  // gets a corner right the next time. Without this every rival laps to the hundredth and the race
+  // is decided before it starts.
+  const nerves = 1 + Math.sin(driver.wobbleTime * 0.45 + driver.phase * 2.1) * 0.05;
+  const safe = Math.max(150, Math.min(RIVAL.maxSpeed * driver.pace, cornerSpeed * driver.braking * nerves));
   let throttle = car.speed < safe ? 1 : 0;
   let brake = car.speed > safe * 1.06 ? Math.min(1, (car.speed - safe) / 90) : 0;
 

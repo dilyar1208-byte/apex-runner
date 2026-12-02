@@ -85,7 +85,14 @@ export function stageShot(kind, game) {
   race.reset();
   // The player starts at the back; let the field run a little so it is a race, not a grid.
   if (kind === 'race') {
-    runFor(game, 26);
+    // Run until the player is in a fight for the lead, then hold there: the cover should show the
+    // race at its best, not the moment the player is last.
+    let guard = 0;
+    while (guard < 60 * 40) {
+      runFor(game, 0.5);
+      guard += 30;
+      if (race.state.player.place <= 2 && race.state.time > 6) break;
+    }
     game.renderer?.follow?.(race.state.player, 0, true);
     paint(game, 2);
     return;

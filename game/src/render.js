@@ -178,19 +178,62 @@ export function createRenderer(canvas) {
     }
   }
 
-  /** Distance markers painted on the grass, so the road reads as a circuit with length. */
+  /**
+   * Corner boards: numbered signs on the grass at the entry to each corner, the way a real circuit
+   * marks its turns. They are what makes the track read as a circuit with named corners rather
+   * than a loop of road, and they are placed from the curvature table, not by hand.
+   */
   function drawMarkers(track) {
-    for (let along = 0; along < track.length; along += 320) {
-      const at = track.at(along);
-      const x = at.x + at.nx * (track.halfWidth + 34);
-      const y = at.y + at.ny * (track.halfWidth + 34);
-      context.fillStyle = PALETTE.edgeLine;
-      context.globalAlpha = 0.35;
-      context.beginPath();
-      context.arc(x, y, 4, 0, Math.PI * 2);
+    const corners = findCorners(track);
+    for (let index = 0; index < corners.length; index += 1) {
+      const corner = corners[index];
+      const at = track.at(corner.along);
+      const side = corner.sign > 0 ? -1 : 1;
+      const x = at.x + at.nx * (track.halfWidth + 30) * side;
+      const y = at.y + at.ny * (track.halfWidth + 30) * side;
+      context.save();
+      context.translate(x, y);
+      // The board: a rounded plate with the number on it, angled with the road.
+      context.rotate(Math.atan2(at.ty, at.tx));
+      context.fillStyle = 'rgba(16,20,27,0.9)';
+      roundRect(-15, -11, 30, 22, 4);
       context.fill();
-      context.globalAlpha = 1;
+      context.strokeStyle = PALETTE.edgeLine;
+      context.lineWidth = 1.6;
+      roundRect(-15, -11, 30, 22, 4);
+      context.stroke();
+      context.fillStyle = PALETTE.gold;
+      context.font = 'bold 14px ' + FONT;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText(String(index + 1), 0, 1);
+      context.restore();
     }
+  }
+
+  /** The corners of the circuit, found from where the curvature is sharp, one board each. */
+  function findCorners(track) {
+    const corners = [];
+    const threshold = 0.0055;
+    let inCorner = false;
+    let startIndex = 0;
+    for (let index = 0; index < track.total; index += 1) {
+      const sharp = Math.abs(track.curvature[index]) > threshold;
+      if (sharp && !inCorner) {
+        inCorner = true;
+        startIndex = index;
+      } else if (!sharp && inCorner) {
+        inCorner = false;
+        const span = index - startIndex;
+        if (span > 6) {
+          corners.push({
+            along: track.centre.distance[Math.floor((startIndex + index) / 2)],
+            sign: track.curvature[Math.floor((startIndex + index) / 2)],
+          });
+        }
+      }
+    }
+    return corners.slice(0, 8);
   }
 
   /**
@@ -314,6 +357,33 @@ export function createRenderer(canvas) {
       context.stroke();
     }
     context.globalAlpha = 1;
+  }
+
+  /**
+   * Speed lines: streaks of the road running past the camera, drawn only at speed. They are the
+   * one cue that says how fast the car is going without a number, which is what the frame of a
+   * racing game has to say on its own.
+   */
+  function drawSpeedLines(car, time) {
+    const intensity = Math.max(0, Math.min(1, (car.speed - 150) / 100));
+    if (intensity <= 0.01) return;
+    const cos = Math.cos(car.angle);
+    const sin = Math.sin(car.angle);
+    context.strokeStyle = 'rgba(255,255,255,' + (0.04 + intensity * 0.09).toFixed(3) + ')';
+    context.lineWidth = 2.2;
+    // Two tight bands either side of the car, streaming backwards along its own heading, so the
+    // streaks read as the road rushing past and never as marks floating in the grass.
+    for (let index = 0; index < 14; index += 1) {
+      const across = (index % 2 === 0 ? 1 : -1) * (26 + (index % 5) * 11);
+      const along = -40 - ((time * (300 + (index % 5) * 40) + index * 137) % 150);
+      const x1 = car.x + cos * along - sin * across;
+      const y1 = car.y + sin * along + cos * across;
+      const length = 22 + intensity * 38;
+      context.beginPath();
+      context.moveTo(x1, y1);
+      context.lineTo(x1 - cos * length, y1 - sin * length);
+      context.stroke();
+    }
   }
 
   function drawSmoke(smoke) {
@@ -499,12 +569,14 @@ export function createRenderer(canvas) {
     context.setTransform(1, 0, 0, 1, 0, 0);
     const width = view.width;
     const height = view.height;
-    const grad = context.createLinearGradient(0, 0, 0, height);
-    grad.addColorStop(0, 'rgba(8,10,15,0.82)');
-    grad.addColorStop(0.55, 'rgba(8,10,15,0.55)');
-    grad.addColorStop(1, 'rgba(8,10,15,0.88)');
-    context.fillStyle = grad;
+    // A solid scrim behind the title block, not a gradient: the words have to read over a moving
+    // circuit, and a half-transparent wash lets the track through them.
+    context.fillStyle = 'rgba(8,10,15,0.72)';
     context.fillRect(0, 0, width, height);
+    context.fillStyle = 'rgba(8,10,15,0.92)';
+    const blockWidth = Math.min(width * 0.78, 820);
+    roundRect((width - blockWidth) / 2, height * 0.13, blockWidth, height * 0.42, 22);
+    context.fill();
     const s = Math.max(0.7, Math.min(1.4, view.scale * 1.6));
     const cx = width / 2;
     const top = height * 0.24;
@@ -596,6 +668,7 @@ export function createRenderer(canvas) {
     drawMarkers(race.track);
     drawGantry(race.track);
     drawSkids(skids);
+    drawSpeedLines(player, race.time);
     for (let index = 0; index < race.rivals.length; index += 1) {
       const car = race.rivals[index];
       if (car.finished && race.phase === 'finish') continue;
